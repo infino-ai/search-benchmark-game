@@ -66,50 +66,176 @@ body {
   word-break: break-word;
 }
 
-.headline-table .hl-summary-row td {
-  font-weight: bold;
-  border-top: solid 2px #382373;
-}
-
-.headline-table .hl-mean-cell {
-  padding: 4px 10px;
-}
-
-.hl-mean-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 12px;
-}
-
-.hl-mean-item + .hl-mean-item {
-  border-top: solid 1px #e5e5e5;
-  margin-top: 3px;
-  padding-top: 3px;
-}
-
-.hl-mean-lbl {
-  font-size: 10px;
-  font-weight: normal;
-  color: #717171;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.hl-mean-num {
-  font-weight: bold;
-}
-
-.hl-mean-sublabel {
-  font-size: 10px;
-  font-weight: normal;
-  color: #717171;
-}
-
 // The leader of a row is the one thing that should catch the eye: one strong
 // fill, everything else neutral.
 $leader: #1e7b45;
 $leader-soft: #e3f3e8;
+$primary: #9b4dca;
+$slower: #c62828;
+
+// The filters over every table: a label column and a row of toggle chips.
+.filters {
+  margin-bottom: 32px;
+}
+
+.filter-row {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.filter-label {
+  font-weight: bold;
+  font-size: 13px;
+  color: #222;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+// Milligram's button, made small, as a toggle: outlined when off, filled when on.
+.chip,
+.chip:visited {
+  font-size: 11px;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  height: 30px;
+  line-height: 28px;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 4px;
+  border: 1px solid $primary;
+  background: transparent;
+  color: $primary;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.chip:hover,
+.chip:focus {
+  background: transparent;
+  border-color: #382373;
+  color: #382373;
+}
+
+.chip[aria-pressed="true"],
+.chip[aria-current="page"] {
+  background: $primary;
+  border-color: $primary;
+  color: white;
+}
+
+.link-button {
+  font-size: 12px;
+  background: none;
+  border: 0;
+  color: $primary;
+  cursor: pointer;
+  padding: 0 4px;
+  margin: 0;
+  height: auto;
+  line-height: normal;
+  text-transform: none;
+  letter-spacing: normal;
+  text-decoration: underline;
+}
+
+.filter-note {
+  font-size: 13px;
+  color: #717171;
+  margin: 4px 0 0;
+}
+
+@media (max-width: 640px) {
+  .filter-row { grid-template-columns: 1fr; gap: 4px; }
+}
+
+// The summary: one row per engine, fastest first, in the same table style as
+// the tables under it.
+.table-scroll {
+  overflow-x: auto;
+}
+
+.summary-table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 560px;
+  margin-bottom: 0;
+
+  th,
+  td {
+    border: solid 1px #ddd;
+    padding: 8px 10px;
+    font-size: 13px;
+    text-align: right;
+    vertical-align: middle;
+    min-width: auto;
+  }
+
+  th {
+    background-color: #382373;
+    color: white;
+    font-weight: bold;
+  }
+
+  th small,
+  td.s-rel small {
+    display: block;
+    font-size: 10px;
+    font-weight: normal;
+  }
+
+  th small { opacity: 0.75; }
+  .s-eng { text-align: left; width: 200px; font-weight: bold; color: #222; }
+  th.s-eng { color: white; }
+  th.s-bar { text-align: left; }
+  .s-val { width: 110px; font-size: 14px; }
+  .s-rel { width: 96px; font-size: 14px; }
+  td.s-rel small { color: #8a8a8a; }
+  td.s-rel small b { color: #555; }
+  tbody tr:nth-child(even) td { background-color: #fafafa; }
+
+  tr.s-p1 td.s-rel { background-color: $leader; color: white; font-weight: bold; }
+  tr.s-p1 td.s-rel small,
+  tr.s-p1 td.s-rel small b { color: white; }
+  tr.s-p1 .s-fill { background: $leader; }
+  tr.s-p2 .s-fill { background: mix($leader, white, 70%); }
+  tr.s-p3 .s-fill { background: mix($leader, white, 40%); }
+  tr.s-p2 td.s-rel small b,
+  tr.s-p3 td.s-rel small b { color: $leader; }
+}
+
+.s-track {
+  position: relative;
+  display: flex;
+  height: 10px;
+  border-radius: 2px;
+  background: #eeeeee;
+  span { height: 100%; }
+  .s-fill { background: #c9c9c9; border-radius: 2px 0 0 2px; }
+  .s-fill:only-child { border-radius: 2px; }
+  .s-over { background: $slower; border-radius: 0 2px 2px 0; }
+  .s-base {
+    position: absolute;
+    top: -4px;
+    bottom: -4px;
+    width: 0;
+    border-left: 1px dashed #555;
+  }
+}
+
+.summary-empty {
+  padding: 20px;
+  text-align: center;
+  color: #717171;
+}
 
 .eng-h small {
   display: block;
@@ -133,8 +259,6 @@ $leader-soft: #e3f3e8;
   color: #8a8a8a;
   margin-top: 2px;
 }
-
-$slower: #c62828;
 
 // A plain bar on a light track. The track is the baseline's length (1.00; the
 // 80% matches BAR_BASE in index.js), so a faster engine visibly falls short of
@@ -175,13 +299,6 @@ $slower: #c62828;
 .headline-table td.hl-p2 .hl-gap b,
 .headline-table td.hl-p3 .hl-gap b { color: $leader; }
 .headline-table td.hl-leader .hl-gap b { color: white; }
-
-.hl-mean-lead {
-  background: $leader;
-  color: white;
-  padding: 0 6px;
-  border-radius: 3px;
-}
 
 .fastest {
   background-color: $leader-soft;
