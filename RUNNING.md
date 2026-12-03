@@ -115,9 +115,9 @@ step 1 built the index, what the build cost.
 
 A Lucene column needs Lucene's index of the same documents. `make corpus
 CORPUS_NAME=webcrawl SCALE=<scale>` writes them to `corpus.json`, then
-`LUCENE_FORCE_MERGE=0 make -C engines/lucene-10.5.0 index` builds it, leaving
+`LUCENE_FORCE_MERGE=0 make -C engines/lucene-10.6.0 index` builds it, leaving
 the segments as Lucene's merge policy makes them (infino's index at scale is
 many superfiles, so a force-merged Lucene would be compared in a different
-shape). Pass `SCALE_ENGINES="infino-branch lucene-10.5.0"` to step 2. Where
+shape). Pass `SCALE_ENGINES="infino-branch lucene-10.6.0"` to step 2. Where
 the two columns cannot be measured in one run, `scripts/merge_runs.py` splices
 them and says so on the page.
