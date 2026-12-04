@@ -62,7 +62,7 @@ function aggregate(query) {
 
 // The statistics the summary can rank by, all taken over per-query mean
 // latency, the same values the per-query table's summary rows show.
-const STATS = [["average", "Average"], ["p50", "P50"], ["p90", "P90"]];
+const STATS = [["average", "Average"], ["p50", "p50"], ["p90", "p90"], ["p99", "p99"]];
 
 // One engine's statistic over a collection type's queries, or undefined when
 // any of them is unsupported (an engine that skips the hard queries must not
@@ -76,7 +76,7 @@ function shapeStat(queries, stat) {
   }
   if (stat === "average") return means.reduce((a, b) => a + b, 0) / means.length;
   means.sort((a, b) => a - b);
-  return means[Math.round((means.length - 1) * (stat === "p50" ? 0.5 : 0.9))];
+  return means[Math.round((means.length - 1) * Number(stat.slice(1)) / 100)];
 }
 
 // The baseline column, in order of authority: named by the run, else the
@@ -217,7 +217,7 @@ function Summary({ data, mode, stat, selected }) {
   const rows = engines.filter(e => value[e] !== undefined)
     .map(e => ({ e, v: value[e], r: baseValue ? value[e] / baseValue : value[e] }))
     .sort((a, b) => a.r - b.r);
-  const statName = stat === "average" ? "average" : stat.toUpperCase();
+  const statName = stat;
   const queryCount = engines.length ? modeData[engines[0]].length : 0;
   if (rows.length === 0) {
     return <div className="headline"><p className="summary-empty">Select at least one engine.</p></div>;
@@ -665,9 +665,9 @@ class Benchmark extends React.Component {
         <tbody>
           { stats_row(data_view.engines, "AVERAGE", "average", "average") }
           {/* Percentiles are calculated across per-query averages. */}
-          { stats_row(data_view.engines, "P50", "percentile", "p50") }
-          { stats_row(data_view.engines, "P90", "percentile", "p90") }
-          { stats_row(data_view.engines, "P99", "percentile", "p99") }
+          { stats_row(data_view.engines, "p50", "percentile", "p50") }
+          { stats_row(data_view.engines, "p90", "percentile", "p90") }
+          { stats_row(data_view.engines, "p99", "percentile", "p99") }
           {
             Object.entries(data_view.queries).map(kv => {
               var query = kv[0];
