@@ -7,7 +7,7 @@ query path (manifest + per-segment fan-out) — the production query surface —
 built as multiple segments and read fully in memory.
 
 It builds against the **published crate**, pinned exactly to
-`infino = "=0.11.26"` — the version the engine is named for, not a
+`infino = "=0.13.3"` — the version the engine is named for, not a
 working-tree checkout.
 
 ## Scope: benchmarked commands
@@ -34,8 +34,8 @@ IDF.
 
 ## Build & read
 
-`build_index` streams JSON from stdin into a supertable with a multi-thread
-writer pool and a 4 GiB auto-flush threshold, producing several segments with
+`build_index` streams JSON from stdin into a supertable with the engine's
+default writer pool and a 4 GiB auto-flush threshold, producing several segments with
 bounded build memory (tuned for c7i.2xlarge / 16 GiB). After ingest, it calls
 `optimize()` to compact all segments into one — matching the single-segment
 shape that tantivy and Lucene produce, so query-path fan-out overhead is
