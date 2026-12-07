@@ -102,10 +102,10 @@ $slower: #c62828;
 // Milligram's button, made small, as a toggle: outlined when off, filled when on.
 .chip,
 .chip:visited {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: bold;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  text-transform: none;
   height: 30px;
   line-height: 28px;
   margin: 0;
