@@ -9,7 +9,7 @@
 //! The reader disk cache always stays on local disk (under `$TMPDIR`).
 //!
 //! Knobs (all optional):
-//!   BENCH_WRITER_THREADS  writer-pool threads   (default: the shared lib's 4)
+//!   BENCH_WRITER_THREADS  writer-pool threads   (default: the engine's)
 //!   BENCH_BATCH           rows per RecordBatch  (default 50_000)
 //!   BENCH_FLUSH_MB        commit auto-flush MiB (default 4096)
 //!   BENCH_SKIP_COMPACT=1  stop after commit, report ingest only

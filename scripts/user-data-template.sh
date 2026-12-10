@@ -111,7 +111,7 @@ GH_TOKEN=$(cat /run/sbg/gh-token)
 #   $HOME/infino      -> engines/infino-branch, the dispatched repo/ref. Only
 #                        cloned for a branch/fork run; a main run has nothing to
 #                        put in that column that infino-main isn't already.
-# (engines/infino-0.11.26 needs neither — it builds the published crate.)
+# (engines/infino-0.13.5 needs neither — it builds the published crate.)
 git clone "https://github.com/infino-ai/infino.git" "$HOME/infino-main"
 git -C "$HOME/infino-main" checkout main
 
@@ -186,7 +186,7 @@ fi
 #   - fast branch run (same_box=false): infino-branch alone (~30 min saved),
 #     compared cross-run against the committed main baseline;
 #   - official main nightly: the default full set from the Makefile
-#     (infino-0.11.26 + infino-main + the competitor engines).
+#     (infino-0.13.5 + infino-main + the competitor engines).
 MAKE_ARGS=()
 if [ "$IS_BRANCH_RUN" = "true" ] && [ "$SAME_BOX" = "true" ]; then
   # Branch benched both FIRST and LAST (infino-branch ... infino-branch-last):
@@ -196,7 +196,7 @@ if [ "$IS_BRANCH_RUN" = "true" ] && [ "$SAME_BOX" = "true" ]; then
   # build + index in the last slot (no extra compile/index), so the fork page
   # can show both positions and separate real deltas from measurement-position
   # bias.
-  MAKE_ARGS+=(ENGINES="infino-branch infino-main tantivy-0.27 lucene-10.5.0 infino-branch-last")
+  MAKE_ARGS+=(ENGINES="infino-branch infino-main tantivy-0.27 lucene-10.6.0 infino-branch-last")
 elif [ "$IS_BRANCH_RUN" = "true" ]; then
   MAKE_ARGS+=(ENGINES=infino-branch)
 fi

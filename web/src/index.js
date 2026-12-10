@@ -60,82 +60,49 @@ function aggregate(query) {
   return res;
 }
 
-// Headline table: query shapes as rows, engines as columns. Each cell is that
-// shape's AVERAGE latency (mean of per-query best timings) expressed relative to
-// Lucene for the same shape (Lucene = 1.00, >1 = slower). The final "Mean" row
-// carries two values per engine — the arithmetic mean of the per-shape ratios
-// for the search (ranked top-k) shapes and, separately, for the count shapes —
-// so a count strength/weakness never hides behind search latency or vice versa.
-// Computed over ALL queries (no tag filter) so the headline is a fixed summary
-// of the whole run.
-function headlineSummary(data) {
-  const modes = Object.keys(data.results);
-  if (modes.length === 0) return null;
-  const engines = Object.keys(data.results[modes[0]]);
-  // The baseline column, in order of authority: named by the run, else the
-  // lucene-named column (which is only correct by convention), else none.
-  // A single-engine page has no baseline at all: a column normalised against
-  // itself is 1.00 everywhere and says nothing, so such a page reports
-  // absolute times instead.
+// The statistics the summary can rank by, all taken over per-query mean
+// latency, the same values the per-query table's summary rows show.
+const STATS = [["average", "Average"], ["p50", "p50"], ["p90", "p90"], ["p99", "p99"]];
+
+// One engine's statistic over a collection type's queries, or undefined when
+// any of them is unsupported (an engine that skips the hard queries must not
+// look fast for it).
+function shapeStat(queries, stat) {
+  if (!queries || queries.length === 0) return undefined;
+  const means = [];
+  for (const q of queries) {
+    if (!q.duration || q.duration.length === 0) return undefined;
+    means.push(q.duration.reduce((a, b) => a + b, 0) / q.duration.length);
+  }
+  if (stat === "average") return means.reduce((a, b) => a + b, 0) / means.length;
+  means.sort((a, b) => a - b);
+  return means[Math.round((means.length - 1) * Number(stat.slice(1)) / 100)];
+}
+
+// The baseline column, in order of authority: named by the run, else the
+// lucene-named column (which is only correct by convention), else none. A
+// single-engine view has no baseline at all: a column normalised against
+// itself is 1.00 everywhere and says nothing, so it reports absolute times.
+function baselineOf(data, engines) {
+  if (engines.length < 2) return undefined;
   const declared = (data.run || {}).baseline;
-  const luceneKey = engines.length < 2
-    ? undefined
-    : (engines.includes(declared) ? declared
-       : engines.find(e => e.toLowerCase().indexOf("lucene") >= 0));
+  return engines.includes(declared) ? declared
+    : engines.find(e => e.toLowerCase().indexOf("lucene") >= 0);
+}
 
-  // avg[engine][mode] = shape AVERAGE latency (undefined if any query unsupported).
-  const avg = {};
-  for (const engine of engines) {
-    avg[engine] = {};
-    for (const mode of modes) {
-      const queries = data.results[mode][engine];
-      if (!queries || queries.length === 0) { avg[engine][mode] = undefined; continue; }
-      let total = 0;
-      let unsupported = false;
-      for (const q of queries) {
-        if (!q.duration || q.duration.length === 0) { unsupported = true; break; }
-        // mean timing — the value the AVERAGE row sums
-        total += q.duration.reduce(((a, b) => a + b), 0) / q.duration.length;
-      }
-      avg[engine][mode] = unsupported ? undefined : total / queries.length;
-    }
-  }
+// A query's type (its first plain tag, "global" aside) and its number of
+// terms (from the "<type>:num_tokens_<n>" tag; a query without one is a
+// single term).
+function queryInfo(tags) {
+  const types = tags.filter(t => t.indexOf(":") < 0 && t !== "global");
+  const terms = tags.find(t => t.indexOf(":num_tokens_") > 0);
+  return { type: types[0] || "term", terms: terms ? terms.split(":num_tokens_")[1] : "1" };
+}
 
-  // Split shapes into search (ranked top-k) and count families so the summary can
-  // report them separately: a count command stresses posting-list traversal, a
-  // top-k command stresses scoring, and one blended mean hides which an engine is
-  // good at. Any shape whose name mentions COUNT (COUNT, TOP_*_COUNT) is a count
-  // command; the rest are search.
-  const isCount = m => m.toUpperCase().indexOf("COUNT") >= 0;
-  const searchModes = modes.filter(m => !isCount(m));
-  const countModes = modes.filter(m => isCount(m));
-
-  // ratio[engine][mode] relative to Lucene. Each summary value is the arithmetic
-  // mean of the per-shape ratios within one family — normalizing each shape to
-  // Lucene first, then averaging, weights every shape equally so a single
-  // high-latency shape can't dominate.
-  const ratio = {};
-  const summarySearch = {};
-  const summaryCount = {};
-  const meanOver = (engine, subset) => {
-    let sum = 0, n = 0;
-    for (const mode of subset) {
-      const r = ratio[engine][mode];
-      if (r !== undefined) { sum += r; n += 1; }
-    }
-    return n === 0 ? undefined : sum / n;
-  };
-  for (const engine of engines) {
-    ratio[engine] = {};
-    for (const mode of modes) {
-      const base = luceneKey ? avg[luceneKey][mode] : undefined;
-      const v = avg[engine][mode];
-      ratio[engine][mode] = (v === undefined || !base) ? undefined : v / base;
-    }
-    summarySearch[engine] = meanOver(engine, searchModes);
-    summaryCount[engine] = meanOver(engine, countModes);
-  }
-  return { engines, modes, searchModes, countModes, avg, ratio, summarySearch, summaryCount, luceneKey };
+// "2" < "3" < ">3" < "5_10" < "10_15": by the leading number, ">n" just after n.
+function termsOrder(t) {
+  const n = parseFloat(t.replace(">", ""));
+  return t.startsWith(">") ? n + 0.5 : n;
 }
 
 // Column order: every infino column together (the release, then main, then any
@@ -150,18 +117,18 @@ function orderEngines(engines) {
   return head.concat(engines.filter(e => head.indexOf(e) < 0));
 }
 
-// A column label a reader can scan: "lucene-10.5.0-bp" becomes "Lucene 10.5.0"
+// A column label a reader can scan: "lucene-10.5.0-bp" becomes "Lucene-bp 10.5.0"
 // over "+ doc reordering". Unknown names fall back to splitting off the version.
 function engineLabel(name) {
   const m = /^([a-z]+)-?(.*)$/i.exec(name) || [name, name, ""];
   const pretty = { lucene: "Lucene", iresearch: "IResearch", infino: "infino", tantivy: "tantivy", turbopuffer: "turbopuffer" };
-  const base = pretty[m[1].toLowerCase()] || m[1];
+  let base = pretty[m[1].toLowerCase()] || m[1];
   let rest = m[2];
   let sub = "";
   let reordered = false;
-  if (/-bp$/.test(rest)) { rest = rest.replace(/-bp$/, ""); reordered = true; }
+  if (/-bp$/.test(rest)) { rest = rest.replace(/-bp$/, ""); reordered = true; base += "-bp"; }
   if (base === "infino" && !/^platform/.test(rest)) reordered = true;
-  if (rest === "main") { rest = ""; sub = "main, unreleased"; }
+  if (rest === "main") sub = "unreleased";
   else if (base === "infino" && /^\d/.test(rest)) sub = "release";
   if (name.toLowerCase() === "turbopuffer") sub = "published numbers";
   return { title: (base + " " + rest).trim(), sub, reordered };
@@ -234,67 +201,140 @@ function rankedCell(v, text, place, max, absolute, key) {
   );
 }
 
-// One Mean cell, two labeled values: the search top-k mean over the count mean.
-function meanCell(searchR, countR, searchLead, countLead, key) {
-  const num = (r, lead) => <span className={"hl-mean-num" + (lead ? " hl-mean-lead" : "")}>{r === undefined ? "—" : r.toFixed(2)}</span>;
-  return (
-    <td className="hl-cell hl-mean-cell" key={key}>
-      <div className="hl-mean-item"><span className="hl-mean-lbl">search</span>{num(searchR, searchLead)}</div>
-      <div className="hl-mean-item"><span className="hl-mean-lbl">count</span>{num(countR, countLead)}</div>
-    </td>
-  );
-}
-
-function Headline({ data }) {
-  const summary = headlineSummary(data);
-  if (!summary) return null;
-  const { modes, ratio, avg, summarySearch, summaryCount, luceneKey } = summary;
-  const engines = orderEngines(summary.engines);
-  // With no baseline there is nothing to be relative to, so the table carries
-  // the average latency per shape instead of a ratio.
-  const absolute = luceneKey === undefined;
-  const searchLead = leaderOf(summarySearch);
-  const countLead = leaderOf(summaryCount);
+// The summary, laid out like ClickBench: one row per engine, fastest first,
+// for one collection type. Each value is the chosen statistic over all of
+// that collection type's queries (no query filter, so the summary stays a
+// fixed reading of the run), relative to the baseline. The bar is grey up to
+// the baseline and red for the part slower than it, as in the tables below,
+// and a dashed line marks where the baseline sits.
+function Summary({ data, mode, stat, selected }) {
+  const modeData = data.results[mode];
+  const engines = orderEngines(Object.keys(modeData).filter(e => selected.has(e)));
+  const base = baselineOf(data, engines);
+  const value = {};
+  for (const e of engines) value[e] = shapeStat(modeData[e], stat);
+  const baseValue = base ? value[base] : undefined;
+  const rows = engines.filter(e => value[e] !== undefined)
+    .map(e => ({ e, v: value[e], r: baseValue ? value[e] / baseValue : value[e] }))
+    .sort((a, b) => a.r - b.r);
+  const statName = stat;
+  const queryCount = engines.length ? modeData[engines[0]].length : 0;
+  if (rows.length === 0) {
+    return <div className="headline"><p className="summary-empty">Select at least one engine.</p></div>;
+  }
+  const max = rows[rows.length - 1].r;
+  const basePos = baseValue ? 100 / max : null;
   return (
     <div className="headline">
       <div className="headline-title">
-        {absolute
-          ? <>Average latency per query shape <span className="headline-hint">(no baseline column to normalise against, so these are absolute)</span></>
-          : <>Latency relative to {luceneKey} = 1.00 <span className="headline-hint">(&gt;1 = slower; per shape, then mean split into search top-k and count)</span></>}
+        Query time, {mode}{" "}
+        <span className="headline-hint">
+          {baseValue
+            ? <>({statName} over all {queryCount} queries, relative to {engineLabel(base).title} = 1.00; lower is better)</>
+            : <>({statName} over all {queryCount} queries; no baseline selected, so absolute)</>}
+        </span>
       </div>
-      <table className="headline-table">
-        <thead>
-          <tr>
-            <th>Query shape</th>
-            {engines.map(engine => (
-              <th key={"h-" + engine}><EngineHeader name={engine} /></th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {modes.map(mode => {
-            const row = {};
-            for (const e of engines) row[e] = absolute ? avg[e][mode] : ratio[e][mode];
-            const ranks = rowRanks(row);
-            return (
-              <tr key={"r-" + mode}>
-                <td className="hl-engine">{mode}</td>
-                {engines.map(engine => {
-                  const v = row[engine];
-                  const text = v === undefined ? "" : (absolute ? numberWithCommas(Math.round(v)) + " µs" : v.toFixed(2));
-                  return rankedCell(v, text, ranks.rank[engine], ranks.max, absolute, engine + "-" + mode);
-                })}
-              </tr>
-            );
-          })}
-          {absolute ? null : (
-            <tr className="hl-summary-row">
-              <td className="hl-engine">Mean<div className="hl-mean-sublabel">search / count</div></td>
-              {engines.map(engine => meanCell(summarySearch[engine], summaryCount[engine], engine === searchLead, engine === countLead, "s-" + engine))}
+      <div className="table-scroll">
+        <table className="summary-table">
+          <thead>
+            <tr>
+              <th className="s-eng">Engine</th>
+              <th className="s-bar">Relative query time{basePos !== null ? <small>dashed line = {engineLabel(base).title}</small> : null}</th>
+              <th className="s-val">{STATS.find(s => s[0] === stat)[1]}<small>latency</small></th>
+              <th className="s-rel">{baseValue ? "vs " + engineLabel(base).title.split(" ")[0] : ""}<small>rank</small></th>
             </tr>
-          )}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {rows.map((x, i) => {
+              const w = x.r / max * 100;
+              const fill = basePos === null ? w : Math.min(w, basePos);
+              const over = w - fill;
+              return (
+                <tr key={"s-" + x.e} className={i < 3 ? "s-p" + (i + 1) : ""}>
+                  <td className="s-eng"><EngineHeader name={x.e} /></td>
+                  <td className="s-bar">
+                    <div className="s-track">
+                      <span className="s-fill" style={{ width: fill + "%" }} />
+                      {over > 0.01 ? <span className="s-over" style={{ width: over + "%" }} /> : null}
+                      {basePos !== null && basePos < 100 ? <i className="s-base" style={{ left: basePos + "%" }} /> : null}
+                    </div>
+                  </td>
+                  <td className="s-val">{numberWithCommas(Math.round(x.v))} µs</td>
+                  <td className="s-rel">{baseValue ? x.r.toFixed(2) : ""}<small><b>{ordinal(i + 1)}</b></small></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+// The two query sets are separate pages: the root and /full carry the full
+// set, /tpuf turbopuffer's. A page published for a fork or a scale run has a
+// label in its title and no sibling to switch to, so it gets no switch.
+function querySetLinks(data) {
+  if (document.title !== "Search benchmark, the game") return null;
+  const name = ((data.run || {}).queries || {}).name;
+  const path = window.location.pathname;
+  if (name === "queries-tpuf.txt" && /\/tpuf\/(index\.html)?$/.test(path)) return { full: "../", tpuf: null };
+  if (name === "queries-full.txt") return { full: null, tpuf: /\/full\/(index\.html)?$/.test(path) ? "../tpuf/" : "tpuf/" };
+  return null;
+}
+
+function Chip({ on, onClick, children }) {
+  return <button type="button" className="chip" aria-pressed={on ? "true" : "false"} onClick={onClick}>{children}</button>;
+}
+
+// The filters over every table on the page.
+function Filters({ data, modes, engines, state, setState }) {
+  const links = querySetLinks(data);
+  const queries = (data.run || {}).queries || {};
+  const setLink = (href, text) => href === null
+    ? <span className="chip" aria-current="page">{text}</span>
+    : <a className="chip" href={href}>{text}</a>;
+  const toggle = e => {
+    const selected = new Set(state.selected);
+    if (selected.has(e)) selected.delete(e); else selected.add(e);
+    setState({ selected });
+  };
+  return (
+    <div className="filters">
+      {links ? (
+        <div className="filter-row">
+          <div className="filter-label">Query set</div>
+          <div className="chips">
+            {setLink(links.full, "Full query set")}
+            {setLink(links.tpuf, "turbopuffer queries")}
+          </div>
+        </div>
+      ) : null}
+      <div className="filter-row">
+        <div className="filter-label">Collection type</div>
+        <div className="chips">
+          {modes.map(m => <Chip key={m} on={state.mode === m} onClick={() => setState({ mode: m })}>{m}</Chip>)}
+        </div>
+      </div>
+      <div className="filter-row">
+        <div className="filter-label">Statistic</div>
+        <div className="chips">
+          {STATS.map(([k, t]) => <Chip key={k} on={state.stat === k} onClick={() => setState({ stat: k })}>{t}</Chip>)}
+        </div>
+      </div>
+      <div className="filter-row">
+        <div className="filter-label">Engines</div>
+        <div className="chips">
+          {orderEngines(engines).map(e => <Chip key={e} on={state.selected.has(e)} onClick={() => toggle(e)}>{engineLabel(e).title}</Chip>)}
+          <button type="button" className="link-button" onClick={() => setState({ selected: new Set(engines) })}>all</button>
+        </div>
+      </div>
+      {queries.name === "queries-tpuf.txt" ? (
+        <p className="filter-note">
+          The {queries.count} queries from turbopuffer's published <a href="https://turbopuffer.github.io/search-benchmark-game/">search benchmark</a>,
+          run here on the other engines. The turbopuffer column is their published numbers.
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -346,9 +386,14 @@ function EngineMetric({ values, title, hint, label, format, keyPrefix }) {
 
 // On-disk index size per engine, from data.index_sizes (bytes recorded at
 // build time), with the smallest highlighted.
-function IndexSize({ data }) {
+// A per-engine map narrowed to the engines selected in the filters.
+function onlySelected(values, selected) {
+  return values && Object.fromEntries(Object.entries(values).filter(([e]) => selected.has(e)));
+}
+
+function IndexSize({ data, selected }) {
   return (
-    <EngineMetric values={data.index_sizes} title="Index size on disk"
+    <EngineMetric values={onlySelected(data.index_sizes, selected)} title="Index size on disk"
       hint="(and relative to Lucene = 1.00; >1 = larger)" label="Size"
       format={formatBytes} keyPrefix="is" />
   );
@@ -359,9 +404,9 @@ function IndexSize({ data }) {
 // merge or optimize that gives the index its benched shape, so it is the time
 // a user waits before the first query. An engine whose index the run did not
 // build (a hosted table, a scale index built out of band) carries none.
-function IndexTime({ data }) {
+function IndexTime({ data, selected }) {
   return (
-    <EngineMetric values={data.index_times} title="Time to build the index"
+    <EngineMetric values={onlySelected(data.index_times, selected)} title="Time to build the index"
       hint="(ingest through the final merge/optimize; and relative to Lucene = 1.00; >1 = slower)" label="Build"
       format={formatDuration} keyPrefix="it" />
   );
@@ -476,32 +521,25 @@ class Benchmark extends React.Component {
 
   constructor(props) {
     super(props);
+    // infino main is an unreleased build: off by default when a released
+    // infino is on the page to stand for it, one click away otherwise.
+    const isRelease = e => /^infino-\d/.test(e);
+    const hideMain = props.engines.some(isRelease);
     this.state = {
-      mode: "TOP_10",
-      tag: null
+      mode: props.modes.includes("TOP_10") ? "TOP_10" : props.modes[0],
+      stat: "average",
+      selected: new Set(props.engines.filter(e => !(hideMain && e === "infino-main"))),
+      type: "ALL",
+      terms: "ALL"
     };
   }
 
-  handleChangeMode(evt) {
-    this.setState({ mode: evt.target.value });
-  }
-
-  handleChangeTag(evt) {
-    var tag = evt.target.value;
-    if (tag === "ALL") {
-      this.setState({ "tag": null });
-    } else {
-      this.setState({ "tag": tag });
-    }
-  }
-
   filterQueries(queries) {
-    let tag = this.state.tag;
-    if (tag !== null) {
-      return queries.filter(query => query.tags.indexOf(tag) >= 0);
-    } else {
-      return queries;
-    }
+    const { type, terms } = this.state;
+    return queries.filter(query => {
+      const info = queryInfo(query.tags);
+      return (type === "ALL" || info.type === type) && (terms === "ALL" || info.terms === terms);
+    });
   }
 
   generateDataView() {
@@ -509,7 +547,7 @@ class Benchmark extends React.Component {
     var queries = {}
     var details = this.props.data.details;
     var mode_data = this.props.data.results[this.state.mode];
-    for (var engine of orderEngines(Object.keys(mode_data))) {
+    for (var engine of orderEngines(Object.keys(mode_data).filter(e => this.state.selected.has(e)))) {
       var engine_queries = mode_data[engine];
       engine_queries = Array.from(this.filterQueries(engine_queries));
       engine_queries = engine_queries.map(aggregate);
@@ -592,21 +630,26 @@ class Benchmark extends React.Component {
 
   render() {
     var data_view = this.generateDataView();
+    const { data, modes, engines, types, terms } = this.props;
+    const { mode, stat, selected } = this.state;
     return <div>
-      <Headline data={this.props.data} />
-      <IndexSize data={this.props.data} />
-      <IndexTime data={this.props.data} />
-      <RunProvenance data={this.props.data} />
+      <Filters data={data} modes={modes} engines={engines} state={this.state} setState={s => this.setState(s)} />
+      <Summary data={data} mode={mode} stat={stat} selected={selected} />
+      <IndexSize data={data} selected={selected} />
+      <IndexTime data={data} selected={selected} />
+      <RunProvenance data={data} />
+      {/* These two filter only the per-query table; the ones at the top apply to every table. */}
       <form>
         <fieldset>
-          <label htmlFor="collectionField">Collection type</label>
-          <select id="collectionField" onChange={evt => this.handleChangeMode(evt)}>
-            {this.props.modes.map((mode) => <option value={mode} key={mode}>{mode}</option>)}
-          </select>
-          <label htmlFor="queryTagField">Type of Query</label>
-          <select id="queryTagField" onChange={(evt) => this.handleChangeTag(evt)}>
+          <label htmlFor="queryTypeField">Type of query</label>
+          <select id="queryTypeField" value={this.state.type} onChange={evt => this.setState({ type: evt.target.value })}>
             <option value="ALL" key="all">ALL</option>
-            {this.props.tags.map((tag) => <option value={tag} key={tag}>{tag}</option>)}
+            {types.map(([t, n]) => <option value={t} key={t}>{t} ({n})</option>)}
+          </select>
+          <label htmlFor="queryTermsField">Terms per query</label>
+          <select id="queryTermsField" value={this.state.terms} onChange={evt => this.setState({ terms: evt.target.value })}>
+            <option value="ALL" key="all">ALL</option>
+            {terms.map(([t, n]) => <option value={t} key={t}>{t} ({n})</option>)}
           </select>
         </fieldset>
       </form>
@@ -622,9 +665,9 @@ class Benchmark extends React.Component {
         <tbody>
           { stats_row(data_view.engines, "AVERAGE", "average", "average") }
           {/* Percentiles are calculated across per-query averages. */}
-          { stats_row(data_view.engines, "P50", "percentile", "p50") }
-          { stats_row(data_view.engines, "P90", "percentile", "p90") }
-          { stats_row(data_view.engines, "P99", "percentile", "p99") }
+          { stats_row(data_view.engines, "p50", "percentile", "p50") }
+          { stats_row(data_view.engines, "p90", "percentile", "p90") }
+          { stats_row(data_view.engines, "p99", "percentile", "p99") }
           {
             Object.entries(data_view.queries).map(kv => {
               var query = kv[0];
@@ -659,23 +702,25 @@ $(function () {
   $.getJSON(process.env.PUBLIC_URL + "/results.json", (data) => {
     var modes = [];
     var engines = [];
-    var tags_set = new Set();
     for (var mode in data.results) {
       modes.push(mode);
     }
     for (var engine in data.results[modes[0]]) {
       engines.push(engine);
     }
+    // Query counts per type and per number of terms, for the two selects.
+    const typeCounts = {};
+    const termCounts = {};
     for (var query of data.results[modes[0]][engines[0]]) {
-      for (var tag of query.tags) {
-        tags_set.add(tag);
-      }
+      const info = queryInfo(query.tags);
+      typeCounts[info.type] = (typeCounts[info.type] || 0) + 1;
+      termCounts[info.terms] = (termCounts[info.terms] || 0) + 1;
     }
-    var tags = Array.from(tags_set);
-    tags.sort();
+    const types = Object.entries(typeCounts).sort((a, b) => a[0].localeCompare(b[0]));
+    const terms = Object.entries(termCounts).sort((a, b) => termsOrder(a[0]) - termsOrder(b[0]));
     var el = document.getElementById("app-container");
     ReactDOM.render(<React.StrictMode>
-      <Benchmark data={data} tags={tags} modes={modes} engines={engines} />
+      <Benchmark data={data} types={types} terms={terms} modes={modes} engines={engines} />
     </React.StrictMode>, el);
   });
 });
