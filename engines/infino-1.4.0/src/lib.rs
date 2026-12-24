@@ -9,7 +9,7 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use arrow_schema::{DataType, Field, Schema};
+use infino::arrow_schema::{DataType, Field, Schema};
 use infino::storage::StorageProvider;
 use infino::superfile::builder::FtsConfig;
 use infino::supertable::manifest::list::PartitionStrategy;
