@@ -139,7 +139,7 @@ crate comes from):
 
 | engine | source | benched on |
 |---|---|---|
-| `infino-0.13.5` | the published crate, pinned to the 0.13.5 release | every nightly |
+| `infino-1.4.0` | the published crate, pinned to the 1.4.0 release | every nightly |
 | `infino-main` | `infino-ai/infino` at `main`, path-depped at `../../../infino-main` | every nightly, and as the baseline on a branch run |
 | `infino-branch` | the repo/ref dispatched into the workflow, path-depped at `../../../infino` | branch and fork runs only |
 

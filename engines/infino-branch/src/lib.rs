@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use arrow_schema::{DataType, Field, Schema};
+use infino::arrow_schema::{DataType, Field, Schema};
 use infino::config::CrcVerification;
 use infino::storage::{GcsStorageProvider, LocalFsStorageProvider, StorageProvider};
 use infino::superfile::builder::FtsConfig;
@@ -132,7 +132,7 @@ pub fn options(storage: Arc<dyn StorageProvider>) -> SupertableOptions {
         // index-only (stored(false)), matching how the other engines build
         // the SBG index — Lucene does not store the body either. The
         // default `standard` analyzer (UAX #29 + Unicode lowercase) is the
-        // Lucene-parity tokenizer, same as the infino-0.13.5 engine.
+        // Lucene-parity tokenizer, same as the infino-1.4.0 engine.
         vec![FtsConfig::new(COLUMN).positions(true).stored(false)],
         vec![],
     )

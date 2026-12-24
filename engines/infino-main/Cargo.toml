@@ -24,8 +24,6 @@ path = "src/bin/do_query.rs"
 # like-for-like comparison with the force-merged single-segment indexes
 # tantivy and lucene build.
 infino = { path = "../../../infino-main", features = ["test-helpers"] }
-arrow-array = "58"
-arrow-schema = "58"
 rayon = "1"
 tokio = { version = "1", features = ["rt-multi-thread"] }
 serde = { version = "1", features = ["derive"] }

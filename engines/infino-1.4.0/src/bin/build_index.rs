@@ -12,7 +12,7 @@ use std::io::{self, BufRead};
 use std::sync::Arc;
 use std::time::Duration;
 
-use arrow_array::{LargeStringArray, RecordBatch};
+use infino::arrow_array::{LargeStringArray, RecordBatch};
 use infino::storage::{LocalFsStorageProvider, StorageProvider};
 use infino::supertable::Supertable;
 use infino::{CompactionSettings, GcSettings, OptimizeOptions};
@@ -102,7 +102,7 @@ fn main() {
 
 fn append(
     writer: &mut infino::supertable::SupertableWriter,
-    schema: &Arc<arrow_schema::Schema>,
+    schema: &Arc<infino::arrow_schema::Schema>,
     buf: &mut Vec<String>,
 ) {
     let arr = LargeStringArray::from(buf.iter().map(String::as_str).collect::<Vec<_>>());
