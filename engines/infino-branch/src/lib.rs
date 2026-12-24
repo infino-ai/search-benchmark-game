@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use arrow_schema::{DataType, Field, Schema};
+use infino::arrow_schema::{DataType, Field, Schema};
 use infino::config::CrcVerification;
 use infino::storage::{GcsStorageProvider, LocalFsStorageProvider, StorageProvider};
 use infino::superfile::builder::FtsConfig;

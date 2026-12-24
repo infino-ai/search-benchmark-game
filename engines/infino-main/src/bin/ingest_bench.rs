@@ -26,7 +26,7 @@ use std::sync::mpsc::sync_channel;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use arrow_array::{LargeStringArray, RecordBatch};
+use infino::arrow_array::{LargeStringArray, RecordBatch};
 use infino::storage::{
     GcsStorageProvider, LocalFsStorageProvider, PrefixedStorageProvider, StorageProvider,
 };
