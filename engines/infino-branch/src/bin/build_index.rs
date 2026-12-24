@@ -20,7 +20,7 @@ use std::sync::mpsc::sync_channel;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use arrow_array::{LargeStringArray, RecordBatch};
+use infino::arrow_array::{LargeStringArray, RecordBatch};
 use infino::storage::StorageProvider;
 use infino::supertable::Supertable;
 use infino::{CompactionSettings, GcSettings, OptimizeOptions};
