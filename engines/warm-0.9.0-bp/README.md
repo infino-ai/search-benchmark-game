@@ -1,11 +1,11 @@
 # WARM
 
 [WARM](https://github.com/writerslogic/warm) is an Apache-2.0 Rust engine for local search and
-agent memory. This engine builds against the published `warm-rust` 0.7.10 (see Dependency), with `Cargo.lock`
+agent memory. This engine builds against the published `warm-rust` 0.9.0 (see Dependency), with `Cargo.lock`
 committed.
 
 Compaction reorders documents by recursive graph bisection, the technique behind the Lucene `-bp`
-column, so this engine is named `warm-0.7.10-bp`. The adapter has no setting that skips the
+column, so this engine is named `warm-0.9.0-bp`. The adapter has no setting that skips the
 reordering.
 
 ## Queries
@@ -16,7 +16,8 @@ when there are no required clauses; excluded clauses remove matches. Phrases are
 adjacent. `TOP_*_FF` is not supported.
 
 COUNT counts matching articles without scoring. `TOP_N_COUNT` returns ranked hits and an exact
-count. Union top-k uses block-max MaxScore; intersections and phrases use posting cursors. The
+count. Union top-k uses block-max MaxScore; longer unions also rule out
+documents with whole-number score bounds before scoring them; intersections and phrases use posting cursors. The
 pruning is exact: `WARM_LEXICAL_EXECUTION=exhaustive` selects the full evaluation, and
 `WARM_DIFFERENTIAL=1` checks every result against it.
 
@@ -48,4 +49,4 @@ printed only for the `TOP_*_FF` commands.
 
 ## Dependency
 
-`warm-rust = "=0.7.10"` from crates.io; the exact version and `Cargo.lock` are committed.
+`warm-rust = "=0.9.0"` from crates.io; the exact version and `Cargo.lock` are committed.
